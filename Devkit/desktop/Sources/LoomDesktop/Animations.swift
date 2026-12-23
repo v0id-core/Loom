@@ -108,6 +108,17 @@ extension Track where Value == CGPoint {
     }
 }
 
+extension Insets: Blended {
+    func blended(_ to: Insets, _ t: Double) -> Insets {
+        Insets(
+            top: CGFloat(max(0, Double(top).blended(Double(to.top), t))),
+            leading: CGFloat(max(0, Double(leading).blended(Double(to.leading), t))),
+            bottom: CGFloat(max(0, Double(bottom).blended(Double(to.bottom), t))),
+            trailing: CGFloat(max(0, Double(trailing).blended(Double(to.trailing), t)))
+        )
+    }
+}
+
 struct Shown {
     var frame: CGRect
     var opacity: Double
@@ -116,6 +127,7 @@ struct Shown {
     var fill: Tone
     var border: Double
     var edge: Tone
+    var padding: Insets
 }
 
 final class Animations {
@@ -125,7 +137,7 @@ final class Animations {
         let host: ObjectIdentifier?
         var paint = 0
         var center: Track<CGPoint>, size: Track<CGSize>, opacity: Track<Double>, turn: Track<Turn>
-        var radii: Track<Radii>, fill: Track<Tone>, border: Track<Double>, edge: Track<Tone>
+        var radii: Track<Radii>, fill: Track<Tone>, border: Track<Double>, edge: Track<Tone>, padding: Track<Insets>
 
         init(_ e: Element, _ look: Shown) {
             element = e
@@ -139,10 +151,11 @@ final class Animations {
             fill = Track(look.fill)
             border = Track(look.border)
             edge = Track(look.edge)
+            padding = Track(look.padding)
         }
 
         var running: Bool {
-            center.running || size.running || opacity.running || turn.running || radii.running || fill.running || border.running || edge.running
+            center.running || size.running || opacity.running || turn.running || radii.running || fill.running || border.running || edge.running || padding.running
         }
     }
 
@@ -211,6 +224,7 @@ final class Animations {
         out.fill = motion.fill.aim(look.fill, state ? hover : recolor, at: time)
         out.border = max(0, motion.border.aim(look.border, curve, at: time))
         out.edge = motion.edge.aim(look.edge, recolor, at: time)
+        out.padding = motion.padding.aim(look.padding, curve, at: time)
         return (out, motion.running)
     }
 }
