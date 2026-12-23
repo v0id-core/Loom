@@ -316,12 +316,23 @@ struct ModuleGraph {
 }
 
 extension ActionFuncAST {
-    var isSingleCall: Bool {
-        guard !isAsync, body.count == 1 else { return false }
-        switch body[0] {
-        case .host, .callAction: return true
-        default: return false
+    var pureTail: (bindings: [PureBinding], call: StmtAST)? {
+        guard !isAsync, let last = body.last else { return nil }
+        switch last {
+        case .host, .callAction: break
+        default: return nil
         }
+        var bindings: [PureBinding] = []
+        bindings.reserveCapacity(body.count - 1)
+        for stmt in body.dropLast() {
+            guard case let .local(name, value, mutable: false, loc, type) = stmt else { return nil }
+            bindings.append(PureBinding(name: name, type: type, value: value, loc: loc))
+        }
+        return (bindings, last)
+    }
+
+    var isSingleCall: Bool {
+        pureTail != nil
     }
 }
 

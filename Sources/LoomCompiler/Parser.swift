@@ -287,6 +287,37 @@ struct Parser {
             var actionFailure: CompileError? = nil
             do {
                 let pureBlock = try parsePureFunctionBlock()
+                if !pureBlock.implicitTail {
+                    if !pureBlock.bindings.isEmpty { f.funcBindings[name] = pureBlock.bindings }
+                    f.functions.append((name, params, pureBlock.body, l))
+                    return
+                }
+                let pureEnd = p
+                let pureDepth = depth
+                let pureWarningCount = warnings.count
+                p = savedP
+                depth = savedDepth
+                warnings.removeLast(warnings.count - savedWarningCount)
+                if let stmts = try? actionBlock() {
+                    let candidate = ActionFuncAST(name: name, params: params, body: stmts, isAsync: false, loc: l)
+                    let isPureBuiltinCall: Bool
+                    if let (_, call) = candidate.pureTail, case let .callAction(cname, _, _) = call,
+                       Builtin.named(cname) != nil || EachOp.named(cname) != nil {
+                        isPureBuiltinCall = true
+                    } else {
+                        isPureBuiltinCall = false
+                    }
+                    if !isPureBuiltinCall {
+                        guard generics.isEmpty else { throw error("type parameters need a pure function") }
+                        f.actionFunctions[name] = candidate
+                        return
+                    }
+                }
+                p = pureEnd
+                depth = pureDepth
+                if warnings.count > pureWarningCount {
+                    warnings.removeLast(warnings.count - pureWarningCount)
+                }
                 if !pureBlock.bindings.isEmpty { f.funcBindings[name] = pureBlock.bindings }
                 f.functions.append((name, params, pureBlock.body, l))
                 return
@@ -341,7 +372,7 @@ struct Parser {
         return best
     }
 
-    mutating func parsePureFunctionBlock() throws -> (bindings: [PureBinding], body: ExprAST) {
+    mutating func parsePureFunctionBlock() throws -> (bindings: [PureBinding], body: ExprAST, implicitTail: Bool) {
         try expect("{")
         var bindings: [PureBinding] = []
         while isIdent("let"), case .ident = tokens[min(p + 1, tokens.count - 1)].kind, isSymbol("=", at: 2) || isSymbol(":", at: 2) {
@@ -360,18 +391,18 @@ struct Parser {
         if isIdent("if") {
             let body = try pureReturns()
             try expect("}")
-            return (bindings, body)
+            return (bindings, body, false)
         }
         if isIdent("return") {
             next()
             let body = try expr()
             try expect("}")
-            return (bindings, body)
+            return (bindings, body, false)
         }
         if !bindings.isEmpty {
             let body = try expr()
             try expect("}")
-            return (bindings, body)
+            return (bindings, body, true)
         }
         throw error("not a pure let/return block")
     }

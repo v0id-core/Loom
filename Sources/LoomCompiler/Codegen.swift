@@ -369,6 +369,7 @@ struct Codegen {
     var preludeTypesOnly = false
     var unrolling: UInt16 = 0
     var resolvedActionFunctions: [String: ActionFuncAST] = [:]
+    var resolvedFuncBindings: [String: [PureBinding]] = [:]
     var pendingCPSActions: [CPSWorkItem] = []
     var generatedActionCount = 0
     var asyncTempCounter = 0
@@ -627,12 +628,14 @@ struct Codegen {
     mutating func compileFunctions() throws {
         var pureFunctions = file.functions
         resolvedActionFunctions = file.actionFunctions
+        resolvedFuncBindings = file.funcBindings
         if !resolvedActionFunctions.isEmpty {
             let knownPure = Set(pureFunctions.map(\.name))
             var waiting: [String: [String]] = [:]
             var ready: [String] = []
-            for (name, action) in file.actionFunctions where !action.isAsync && action.body.count == 1 {
-                switch action.body[0] {
+            for (name, action) in file.actionFunctions {
+                guard let (_, tail) = action.pureTail else { continue }
+                switch tail {
                 case let .host(callee, _, _):
                     if libraries.function(callee, kind: .pure) != nil && libraries.function(callee, kind: .action) == nil {
                         ready.append(name)
@@ -648,8 +651,10 @@ struct Codegen {
                     break
                 }
             }
-            while let name = ready.popLast(), let action = resolvedActionFunctions.removeValue(forKey: name) {
-                switch action.body[0] {
+            while let name = ready.popLast(), let action = resolvedActionFunctions.removeValue(forKey: name),
+                  let (bindings, tail) = action.pureTail {
+                if !bindings.isEmpty { resolvedFuncBindings[name] = bindings }
+                switch tail {
                 case let .host(callee, args, loc), let .callAction(callee, args, loc):
                     pureFunctions.append((name, action.params, .call(callee, args, loc), action.loc))
                 default:
@@ -672,7 +677,7 @@ struct Codegen {
             userFunctions[f.name] = (Int32(exprs.count), f.params.count)
             exprs.append(Expr(code: [.push(.null)]))
         }
-        for f in pureFunctions where file.functionTypes[f.name]?.isHigherOrder != true && (file.funcBindings[f.name] ?? []).isEmpty {
+        for f in pureFunctions where file.functionTypes[f.name]?.isHigherOrder != true && (resolvedFuncBindings[f.name] ?? []).isEmpty {
             let module = modules?.origins[f.name] ?? 0
             if inlineCandidate(f.body, module: module) { inlineBodies[f.name] = InlineBody(params: f.params, body: f.body, module: module) }
         }
@@ -699,7 +704,7 @@ struct Codegen {
         for p in f.params { scope.bindLocal(p) }
         let types = file.functionTypes[f.name]
         if let types { scope.localTypes = types.parameters }
-        let bindings = file.funcBindings[f.name] ?? []
+        let bindings = resolvedFuncBindings[f.name] ?? []
         var code: [Instr] = []
         if bindings.isEmpty {
             if let result = types?.result { try requireType(f.body, result, scope: scope, loc: f.loc) }
