@@ -4515,6 +4515,15 @@ public final class LoomRuntime {
         }
     }
 
+    private func isMounted(_ e: Element) -> Bool {
+        var current: Element? = e
+        while let node = current {
+            if node === root { return true }
+            current = node.parent
+        }
+        return false
+    }
+
     @inline(never)
     private func runValueChanges() {
         var pass = 0
@@ -4522,7 +4531,7 @@ public final class LoomRuntime {
             pass += 1
             var batch: [ValueChange] = []
             swap(&batch, &valueChanges)
-            for change in batch where change.element.parent != nil || change.element === root {
+            for change in batch where isMounted(change.element) {
                 perform(action: change.action, on: change.element, arguments: [change.new, change.old])
             }
             applyChangedSlots()
@@ -4559,8 +4568,8 @@ public final class LoomRuntime {
             let outerChanges = activeSlotChanges
             activeSlotChanges.formUnion(changed)
             lazyRowRetirementChanges?.slots.formUnion(changed)
-            runSelectors(changed)
             update(root, changed: changed, localsChanged: false)
+            runSelectors(changed)
             activeSlotChanges = outerChanges
             discardParkedLazyRows(reading: changed)
             if hasFlushListOps {
@@ -5421,8 +5430,7 @@ public final class LoomRuntime {
                 let ex = exprs[Int(x)]
                 guard refreshing || (localsChanged && localAffected(ex, x)) || affected(ex, x, changed) else { continue }
                 if localsChanged, let sel = ex.selector, ex.deps.isOnly(sel.slot) {
-                    unregister(e, slot: sel.slot)
-                    register(e, slot: sel.slot, key: sel.key.value(slots, e.locals))
+                    refreshSelectors(e, slot: sel.slot)
                 }
                 v = eval(x, e.locals)
             }
@@ -5550,8 +5558,7 @@ public final class LoomRuntime {
                 let ex = exprs[Int(x)]
                 guard initial || refreshing || (localsChanged && localAffected(ex, x)) || affected(ex, x, changed) else { continue }
                 if !initial, localsChanged, let sel = ex.selector, ex.deps.isOnly(sel.slot) {
-                    unregister(e, slot: sel.slot)
-                    register(e, slot: sel.slot, key: sel.key.value(slots, e.locals))
+                    refreshSelectors(e, slot: sel.slot)
                 }
                 v = eval(x, e.locals)
             case let .binding(s):
@@ -5741,6 +5748,34 @@ public final class LoomRuntime {
     private func removeSelector(_ e: Element, from bucket: inout [ObjectIdentifier: Element]?) {
         bucket?[ObjectIdentifier(e)] = nil
         if bucket?.isEmpty == true { bucket = nil }
+    }
+
+    private func refreshSelectors(_ e: Element, slot: Int) {
+        unregister(e, slot: slot)
+        for d in propPlan(Int(e.node)).dynamic where !d.binding {
+            let ex = exprs[Int(d.source)]
+            if let sel = ex.selector, sel.slot == slot, ex.deps.isOnly(sel.slot) {
+                register(e, slot: sel.slot, key: sel.key.value(slots, e.locals))
+            }
+        }
+    }
+
+    private func withoutLocalPatch<T>(_ body: () -> T) -> T {
+        let savedLocal = localPatchLocal
+        let savedFields = localPatchFields
+        let savedWhole = localPatchWhole
+        let savedRecords = localPatchRecords
+        localPatchLocal = -1
+        localPatchFields = []
+        localPatchWhole = SlotSet()
+        localPatchRecords = []
+        defer {
+            localPatchLocal = savedLocal
+            localPatchFields = savedFields
+            localPatchWhole = savedWhole
+            localPatchRecords = savedRecords
+        }
+        return body()
     }
 
     private func unregister(_ e: Element, slot: Int) {
@@ -5954,11 +5989,10 @@ public final class LoomRuntime {
                 : applied == 0 && applyEagerOps(e, node: node, target: binding.target, batch: batch, changed: changed, localsChanged: localsChanged)
             if handled { return }
             e.displayOrder = nil
-            let savedLocal = localPatchLocal
-            localPatchLocal = -1
             let updatedItems = applied > 0 ? batch.activeItems : nil
-            reconcile(e, node: node, changed: changed, localsChanged: localsChanged, updatedItems: updatedItems)
-            localPatchLocal = savedLocal
+            withoutLocalPatch {
+                reconcile(e, node: node, changed: changed, localsChanged: localsChanged, updatedItems: updatedItems)
+            }
             recomputeUp(e)
             return
         } else if let batch, let items = reconciliation?.items ?? batch.activeItems {
@@ -6017,10 +6051,9 @@ public final class LoomRuntime {
             let cond = structuralValue(e, node, .condition).isTruthy
             if e.key != .bool(cond) {
                 for c in e.children { remove(c) }
-                let savedLocal = localPatchLocal
-                localPatchLocal = -1
-                buildChildren(e, node: node)
-                localPatchLocal = savedLocal
+                withoutLocalPatch {
+                    buildChildren(e, node: node)
+                }
                 mark(e, .children)
                 recomputeUp(e)
                 return
@@ -6030,10 +6063,9 @@ public final class LoomRuntime {
             let node = nodes[Int(e.node)]
             let ordered = e.displayOrder == nil
             e.displayOrder = nil
-            let savedLocal = localPatchLocal
-            localPatchLocal = -1
-            reconcile(e, node: node, changed: changed, localsChanged: localsChanged, previous: ordered && !wholeList ? previousItems : nil, edit: ordered ? precomputedEdit : nil)
-            localPatchLocal = savedLocal
+            withoutLocalPatch {
+                reconcile(e, node: node, changed: changed, localsChanged: localsChanged, previous: ordered && !wholeList ? previousItems : nil, edit: ordered ? precomputedEdit : nil)
+            }
             refreshRowHeights(e, node: node, changed: changed, localsChanged: localsChanged)
             recomputeUp(e)
             if let old = previousItems, old.count >= LazyEdit.discardMinimum { LazyEdit.discard(old) }
@@ -6839,10 +6871,7 @@ public final class LoomRuntime {
                     shiftLo = Swift.min(shiftLo, idx)
                     noteRowUpdate(row, fields: nil)
                 } else {
-                    let savedLocal = localPatchLocal
-                    localPatchLocal = -1
-                    let row = makeRow(e, node: node, item: item, index: idx)
-                    localPatchLocal = savedLocal
+                    let row = withoutLocalPatch { makeRow(e, node: node, item: item, index: idx) }
                     children.insert(row, at: idx)
                     if otherChanged { insertedRows.insert(ObjectIdentifier(row)) }
                 }
