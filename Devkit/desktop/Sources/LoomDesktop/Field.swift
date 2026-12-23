@@ -80,6 +80,7 @@ final class Field {
         edit.multiline = Self.multiline(element)
         edit.allow = element.style.allow
         guard element.style.binding != nil || FieldTexts.key(element) != nil else { return false }
+        guard edit.marked == nil, editor.batchDepth == 0 else { return false }
         return sync(text: texts.text(element))
     }
 
