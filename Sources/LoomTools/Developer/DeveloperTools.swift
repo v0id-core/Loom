@@ -291,11 +291,13 @@ public final class LoomDeveloperTools {
     func compile(_ file: URL, source: String? = nil, registry: LoomLibraries? = nil, localizationReferences: (([(key: String, line: Int)]) -> Void)? = nil,
                  warnings: ((CompileError) -> Void)? = nil) throws -> Document {
         let text = try source ?? String(contentsOf: file, encoding: .utf8)
+        let input = file.standardizedFileURL.resolvingSymlinksInPath()
+        let folder = input.deletingLastPathComponent()
         let document = try LoomCompiler.compile(text, prelude: prelude.get(), libraries: registry ?? self.registry, trust: trust,
-                                                resources: LoomSVG.fileResolver(base: file.deletingLastPathComponent()),
-                                                modules: LoomModules.fileResolver(root: file.deletingLastPathComponent()),
+                                                resources: LoomSVG.fileResolver(base: folder),
+                                                modules: LoomModules.fileResolver(root: LoomScreenBuild.moduleRoot(for: folder)),
+                                                sourceID: input.path,
                                                 theme: themeVocabulary, warnings: warnings, localizationReferences: localizationReferences)
-        let folder = file.deletingLastPathComponent()
         document.symbols?.assignRootFile(file.lastPathComponent, directories: [folder.path, folder.resolvingSymlinksInPath().path])
         return document
     }

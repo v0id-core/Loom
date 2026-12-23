@@ -77,6 +77,19 @@ public enum LoomScreenBuild {
         return "\(path):\(size):\(modified):\(prelude.map(digest) ?? "-")" + (modules.isEmpty ? "" : ":" + digest(modules))
     }
 
+    public static func moduleRoot(for base: URL) -> URL {
+        let start = base.standardizedFileURL.resolvingSymlinksInPath()
+        var root = start
+        while root.lastPathComponent != "Loom" {
+            let parent = root.deletingLastPathComponent()
+            guard !parent.path.isEmpty, parent.pathComponents.count < root.pathComponents.count else {
+                return start
+            }
+            root = parent
+        }
+        return root
+    }
+
     public static func compile(file: URL, prelude: LoomCompiler.PreparedPrelude, libraries: LoomLibraries) throws -> Compiled {
         try compile(file: file, prelude: prelude, libraries: libraries, moduleParseCache: nil)
     }
@@ -90,16 +103,7 @@ public enum LoomScreenBuild {
         }
         let input = file.standardizedFileURL.resolvingSymlinksInPath()
         let base = input.deletingLastPathComponent()
-        var moduleRoot = base
-        while moduleRoot.lastPathComponent != "Loom" {
-            let parent = moduleRoot.deletingLastPathComponent()
-            guard !parent.path.isEmpty, parent.pathComponents.count < moduleRoot.pathComponents.count else {
-                moduleRoot = base
-                break
-            }
-            moduleRoot = parent
-        }
-        let files = moduleFiles(root: moduleRoot)
+        let files = moduleFiles(root: moduleRoot(for: base))
         let svg = LoomSVG.fileResolver(base: base)
         var inputs = [Input(path: input.path, text: source)]
         var texts = [source]
