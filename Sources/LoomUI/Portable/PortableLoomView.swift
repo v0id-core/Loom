@@ -422,7 +422,7 @@ public final class LoomView: LoomHostView, LoomRuntimeDelegate, LoomDocumentHost
     public var hostHitTest: ((CGPoint, () -> LoomHostView?) -> LoomHostView?)?
     public var hostedLayers: LoomHostedLayerFactory? { didSet { unmountHostedLayers(); mountMedia(); observeVisibleRect() } }
     public var hostedLayerFilter: LoomHostedLayerFilter? { didSet { if hostedLayers != nil { mountMedia() } } }
-    public var playsHostedLayers = true { didSet { if playsHostedLayers != oldValue { syncHostedPlayback() } } }
+    public var playsHostedLayers = true { didSet { if playsHostedLayers != oldValue { refreshInlinePlayback() } } }
     var mountedLayers: [LoomMountedLayer] = [] {
         didSet { hostedLayerLookup = .unused }
     }
@@ -714,18 +714,18 @@ public final class LoomView: LoomHostView, LoomRuntimeDelegate, LoomDocumentHost
 
     var observesVisibleRect: Bool { onVisibleRectChange != nil || hostedLayers != nil }
     func observeVisibleRectAncestor(_ view: LoomHostView, report: @escaping () -> Void) {}
-    func visibleRectDidChange() { if hostedLayers != nil { syncHostedPlayback() } }
+    func visibleRectDidChange() { if hostedLayers != nil { refreshInlinePlayback() } }
 
     public override func viewDidHide() {
         anchoredPopover?.close(.noneDelayed(0))
         onHostHide?()
         surface.resetPointerTransforms()
-        syncHostedPlayback()
+        refreshInlinePlayback()
     }
 
     public override func viewDidUnhide() {
         onHostUnhide?()
-        syncHostedPlayback()
+        refreshInlinePlayback()
     }
 
     private static func surface(environment: LoomEnvironment, for document: Document, context: LoomUIContext, state: [String: Value], trust: LoomTrust,
@@ -775,7 +775,7 @@ public final class LoomView: LoomHostView, LoomRuntimeDelegate, LoomDocumentHost
         notifyThemeListeners()
     }
 
-    func applyPlaybackActive(_ active: Bool) { syncHostedPlayback() }
+    func applyPlaybackActive(_ active: Bool) { refreshInlinePlayback() }
 
     public override func mouseDragged(with event: LoomInputEvent) {
         if onHostPrimaryPointer?(event, convert(event.locationInWindow, from: nil)) != true { super.mouseDragged(with: event) }
@@ -1153,12 +1153,12 @@ public final class LoomView: LoomHostView, LoomRuntimeDelegate, LoomDocumentHost
         guard slots != nil else { return }
         let viewport = visibleRect
         var starts = hostedPace.starts(in: viewport, at: LoomHostMotion.now())
-        if syncNativePlayback(in: viewport, &starts) { retryHostedStarts() }
+        if syncNativePlayback(in: viewport, isCovered: LoomDocumentModal.covers(self), &starts) { retryHostedStarts() }
     }
 
-    func syncNativePlayback(in viewport: CGRect, _ starts: inout LoomHostedStarts) -> Bool {
+    func syncNativePlayback(in viewport: CGRect, isCovered: Bool, _ starts: inout LoomHostedStarts) -> Bool {
         slots?.syncPlayback { element, host, player in
-            guard playbackActive, !host.isHidden, player.playsInBackgroundWindow || window?.isForeground == true else { return false }
+            guard playbackActive, !host.isHidden, player.playsInBackgroundWindow || !isCovered && window?.isForeground == true else { return false }
             if let view = host.hostView, showsPresented(view) { return true }
             guard showsFrames(ignoringOcclusion: LoomFrameClock.assumeVisible), host.hostView?.superview === self,
                   !viewport.isEmpty, !host.frame.isEmpty else { return false }
@@ -1281,7 +1281,7 @@ public final class LoomView: LoomHostView, LoomRuntimeDelegate, LoomDocumentHost
         followKeyframes()
         stackHostedViews()
         syncRaisedContent(over: mounted.lazy.filter { $0.kind == .media }, hosted: hostedViews)
-        if hasLayers { syncHostedPlayback() } else { syncNativePlayback() }
+        if hasLayers { refreshInlinePlayback() } else { syncNativePlayback() }
     }
 
     private var quietSlots = true
@@ -1497,7 +1497,7 @@ public final class LoomView: LoomHostView, LoomRuntimeDelegate, LoomDocumentHost
         if !cubeFollowers.isEmpty { followCubes() }
         moveHostedLayers()
         followKeyframes()
-        if hostedLayers != nil { syncHostedPlayback() } else { syncNativePlayback() }
+        if hostedLayers != nil { refreshInlinePlayback() } else { syncNativePlayback() }
     }
 
     private var hierarchy: (Int, Int) { (runtime.hierarchyGeneration, layoutEngine.alternativeSwitchCount) }
