@@ -6,7 +6,8 @@ On Linux and Windows the command line has `loom_docs`, `loom_strings`, `loom_lis
 
 ## Drive your project
 
-Use LoomDesktop and `python3 -I -B tools/drive/drive.py --mcp /path/to/project` from the Loom checkout. Call `loom_drive` with `{"screen":"main.loom","steps":[{"press":"save"}],"motion":true}` for a mock change report. Use `loom_survey` to check multiple documents and cases. The project server runs in a separate process and only accepts paths inside the chosen project. Read the desktop README for setup.
+Use LoomDesktop and `python3 -I -B tools/drive/drive.py --mcp /path/to/project` from the Loom checkout. Call `loom_drive` with `{"screen":"main.loom","steps":[{"press":"save"}],"motion":true}` for a mock change report.
+Use `loom_survey` to check multiple documents and cases. The project server runs in a separate process and only accepts paths inside the chosen project. Read the desktop README for setup.
 
 ## Tools
 
