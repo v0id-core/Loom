@@ -359,11 +359,11 @@ struct Options {
                 guard path != folder, !path.hasPrefix(folder + "/") else { throw Failure("--json must be outside the new picture directory") }
                 guard !FileManager.default.fileExists(atPath: report.path) else { throw Failure("--pictures requires a new --json file") }
             }
-        } else if checkData != nil || checkSteps != nil || checkKinds != nil || checkPictures != nil {
+        } else if checkData != nil && !drive || checkSteps != nil || checkKinds != nil || checkPictures != nil {
             throw Failure("--data, --steps, --find and --pictures require --check")
         } else if toolMode, previews == nil {
             let modes: [(String, [String])] = [
-                ("--drive", ["--out", "--strings", "--scale", "--theme", "--icons", "--media"]),
+                ("--drive", ["--data", "--out", "--strings", "--scale", "--theme", "--icons", "--media"]),
                 ("--inspect", ["--element", "--question", "--width", "--tokens"]),
                 ("--query", ["--width", "--tokens"]), ("--validate", ["--width", "--inset"]),
                 ("--journal", []), ("--profile", ["--top"]), ("--budget", []),

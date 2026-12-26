@@ -12,7 +12,12 @@ public final class DrawingWatch {
 
     func sample(_ e: Element, _ frame: CGRect, _ alpha: Double) {
         guard samples.count < 512 else { return }
-        let id = e.style.id.isEmpty ? "@\\(e.node).\\(e.kind)" : e.style.id
+        var id = e.style.id
+        if id.isEmpty {
+            var owner = e.parent
+            while let current = owner, current.style.id.isEmpty { owner = current.parent }
+            id = "@\(owner?.style.id ?? "").\(e.node).\(e.kind)"
+        }
         samples[id] = [frame.minX, frame.minY, frame.width, frame.height, alpha]
     }
     #endif

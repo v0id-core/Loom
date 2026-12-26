@@ -220,8 +220,8 @@ class Session:
         self.exchange(command)
 
 
-def drive(command, setup, steps, frames=False, focus=None, motion=None, replay=None):
-    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8") as process:
+def drive(command, setup, steps, frames=False, focus=None, motion=None, replay=None, diagnostics=None):
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=diagnostics, encoding="utf-8") as process:
         deadline = threading.Timer(90, process.kill)
         deadline.start()
         try:
@@ -322,10 +322,13 @@ def text(report):
         yield from (quote(f) for f in report["findings"][:3])
 
 
-def main(argv=None, host=None):
+def main(argv=None, host=None, root=None):
     if os.name == "nt":
         sys.stdout.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description="Drive a Loom mock by id or role and text, without a window")
+    argv = sys.argv[1:] if argv is None else argv
+    if any(opt.partition("=")[0] in ("--all", "--list", "--changed") for opt in argv):
+        return runpy.run_path(str(Path(__file__).with_name("sweep.py")))["main"](argv, host, root or Path.cwd())
+    parser = argparse.ArgumentParser(epilog="Survey cases with --all, --changed or --list. See --all --help.", description="Drive a Loom mock by id or role and text, without a window")
     parser.add_argument("screen", help="Telegram screen id" if host else "path to a .loom document")
     parser.add_argument("--case", help="named scenario from the adjacent mock")
     parser.add_argument("--platform", default="host", help="host, macos, windows or linux (native host only)")

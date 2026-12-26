@@ -32,6 +32,14 @@ Try `--steps '[{"press":"expand"}]' --motion --interrupt '{"press":"expand"}' --
 
 Review warnings for jumps, flashes, empty frames, repeated reversals, motion under reduced motion, differences from layout and movement still in progress at the cutoff. Check a longer recording before concluding that a movement never ends. Bounds and opacity come from the drawing observer. The first 512 distinct keys are sampled per frame. Repeated anonymous nodes can share a key. Content flashes use the recorder's content signature, so a one-frame change in pixels alone can escape detection.
 
+### Survey a project
+
+Run `python3 /path/to/Loom/tools/drive/drive.py --all` from the project directory. Use `--list main.loom,options.loom` for specific files or `--changed` for edits since HEAD, including untracked files, mocks and local importers. An optional Git revision selects a different base. Use `--jobs 3` to set parallelism (1 to 12). Each fixture runs in a separate process. The table gives the screen, case, finding, element and location. A missing location falls back to the start of the document. Use `--json` for JSON lines and a final summary.
+
+The default is `--cases default,empty,loading,full,long,error,small,large,day,night,rtl` plus all named mock cases. Named cases win. Empty and full use the checker's generated lists. Long uses the picture suite's extended text. Loading and error need a matching mock scenario or a recognizable flag in JSON mock data. Missing cases and files without standalone views are counted as unavailable.
+
+Use `--open-only` for a layout and data pass. Otherwise the survey samples motion for 600 virtual milliseconds after opening and after input. Set `--duration` between 100 and 2000. It tries one primary action per enabled control id or path across cases, including controls revealed by scrolling or earlier actions. It types Test, chooses a segment, toggles or presses. It restores the mock if a control vanished. Write explicit steps for key sequences, menus, drag destinations and other choices. A survey bounds exploration at 256 actions per screen, 16 scroll steps per container per run, 16 runs per case and 90 seconds per process. Findings are review suggestions.
+
 ## Checking a screen
 
 `./LoomDesktop my.loom --check` runs the screen without a window with generated data and reports rows that jump. See [checking a screen](../../docs/screen-check.md).

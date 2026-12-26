@@ -63,9 +63,17 @@ enum DesktopDocumentTests {
     static func drive(_ file: URL, options: Options) throws {
         let finished = try withHost(scale: options.scale) {
             let prepared = try prepare(file, options: options)
-            let (scenario, moves) = try LoomScreenDriver.open(prepared.scenario)
+            var (scenario, moves) = try LoomScreenDriver.open(prepared.scenario)
+            let data = options.checkData?.first
+            if data == "long" {
+                scenario = ScreenPictureSet.Variant(dark: scenario.theme == "dark", wide: false, long: true, rtl: scenario.rightToLeft).scenario(scenario, document: prepared.document)
+            } else if let data {
+                guard ["none", "many"].contains(data) else { throw Failure("expected none, many or long") }
+                scenario.state = CheckData.state(data, document: prepared.document, mock: scenario.state, many: 12).state
+            }
             let session = try DesktopTestScreen(prepared.document, registry: prepared.registry, scenario: scenario, options: options, moves: moves)
             let screen = session.screen
+            if data == "long" { screen.environment.strings = screen.environment.strings.mapValues(ScreenPictureSet.Variant.longer) }
             if moves { screen.painter.watch = DrawingWatch() }
             try LoomScreenDriver.run(session, inspect: { screen.elementInspector() }, sample: { screen.painter.watch?.samples ?? [:] }) { target in
                 let visible = screen.reach(target).visibleFrame
