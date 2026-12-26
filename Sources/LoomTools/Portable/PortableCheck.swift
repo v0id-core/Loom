@@ -271,16 +271,14 @@ public enum LoomPortableCheck {
         for file in group {
             do {
                 if file.lastPathComponent.hasSuffix(".test.loom") {
-                    let source = try String(contentsOf: file, encoding: .utf8)
-                    let tests = try LoomFixtureBlock.parse(source, keyword: "test")
-                    guard !tests.isEmpty else { throw LoomToolError("expected at least one test") }
+                    let tests = try LoomTestReport.loadFixture(file)
                     let testIssues = checkTestCommands(tests, file: file)
                     if !testIssues.isEmpty {
                         found.issues += testIssues
                         continue
                     }
                 } else if file.lastPathComponent.hasSuffix(".mock.loom") || file.lastPathComponent.hasSuffix(".mock.json") {
-                    let screen = file.deletingPathExtension().deletingPathExtension().appendingPathExtension("loom")
+                    let screen = LoomTestReport.fixtureScreen(for: file)
                     let registry = try fixtureRegistry(for: screen, base: baseRegistry)
                     let doc: Document
                     do {

@@ -116,5 +116,27 @@ final class DeveloperToolsPortableTests: XCTestCase {
         XCTAssertEqual(errors.keys.sorted(), ["focus", "key", "menu", "move", "select"])
         XCTAssertEqual(Set(errors.values), ["this step needs a screen of LoomDesktop, and the view has none"])
     }
+
+    func testSharedFixtureLoadingHelpers() throws {
+        let fixture = folder.appendingPathComponent("chat.test.loom")
+        XCTAssertEqual(LoomTestReport.fixtureScreen(for: fixture).lastPathComponent, "chat.loom")
+        XCTAssertEqual(LoomTestReport.fixtureScreen(for: folder.appendingPathComponent("chat.mock.json")).lastPathComponent, "chat.loom")
+
+        try "".write(to: fixture, atomically: true, encoding: .utf8)
+        XCTAssertThrowsError(try LoomTestReport.loadFixture(fixture)) {
+            XCTAssertEqual("\($0)", "expected at least one test")
+        }
+
+        try """
+        test "Send Message" { expect(true) }
+        test "Scroll List" { expect(true) }
+        """.write(to: fixture, atomically: true, encoding: .utf8)
+        let blocks = try LoomTestReport.loadFixture(fixture)
+        XCTAssertEqual(blocks.map(\.name), ["Send Message", "Scroll List"])
+        XCTAssertEqual(LoomTestReport.filterCases(blocks, filter: nil).map(\.name), ["Send Message", "Scroll List"])
+        XCTAssertEqual(LoomTestReport.filterCases(blocks, filter: "").map(\.name), ["Send Message", "Scroll List"])
+        XCTAssertEqual(LoomTestReport.filterCases(blocks, filter: "send").map(\.name), ["Send Message"])
+        XCTAssertEqual(LoomTestReport.filterCases(blocks, filter: "missing").map(\.name), [])
+    }
 }
 #endif
