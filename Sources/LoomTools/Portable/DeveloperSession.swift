@@ -38,11 +38,9 @@ public final class LoomDeveloperTools {
 
     public func test(fixture file: URL, document: Document, registry: LoomLibraries, trust: LoomTrust = .app,
                      invoke: (name: String, arguments: [Value])? = nil, filter: String? = nil, context: ((LoomScenario) -> LoomUIContext)? = nil) throws -> LoomTestReport {
-        let source = try String(contentsOf: file, encoding: .utf8)
-        let blocks = try LoomFixtureBlock.parse(source, keyword: "test")
-        guard !blocks.isEmpty else { throw LoomToolError("expected at least one test") }
-        let cases = blocks.filter { test in filter.map { $0.isEmpty || test.name.localizedCaseInsensitiveContains($0) } ?? true }
-        let screen = file.deletingPathExtension().deletingPathExtension().appendingPathExtension("loom")
+        let blocks = try LoomTestReport.loadFixture(file)
+        let cases = LoomTestReport.filterCases(blocks, filter: filter)
+        let screen = LoomTestReport.fixtureScreen(for: file)
         let scenarios = try LoomScenarioFile.load(beside: screen)
         let results = withoutReducedMotion {
             LoomTestReport.run(cases, file: file.path, selected: nil, scenarios: scenarios) { scenario in
