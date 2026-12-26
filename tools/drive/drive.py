@@ -326,9 +326,11 @@ def main(argv=None, host=None, root=None):
     if os.name == "nt":
         sys.stdout.reconfigure(encoding="utf-8")
     argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0].partition("=")[0] == "--mcp":
+        return runpy.run_path(str(Path(__file__).with_name("project_mcp.py")))["main"](argv, binary)
     if any(opt.partition("=")[0] in ("--all", "--list", "--changed") for opt in argv):
         return runpy.run_path(str(Path(__file__).with_name("sweep.py")))["main"](argv, host, root or Path.cwd())
-    parser = argparse.ArgumentParser(epilog="Survey cases with --all, --changed or --list. See --all --help.", description="Drive a Loom mock by id or role and text, without a window")
+    parser = argparse.ArgumentParser(epilog="Survey cases with --all, --changed or --list. See --all --help. Use --mcp PROJECT for project-only stdio tools.", description="Drive a Loom mock by id or role and text, without a window")
     parser.add_argument("screen", help="Telegram screen id" if host else "path to a .loom document")
     parser.add_argument("--case", help="named scenario from the adjacent mock")
     parser.add_argument("--platform", default="host", help="host, macos, windows or linux (native host only)")

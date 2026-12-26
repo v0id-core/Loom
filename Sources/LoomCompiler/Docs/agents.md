@@ -4,6 +4,10 @@ You can read, write, test and show Loom screens and components with the Loom too
 
 On Linux and Windows the command line has `loom_docs`, `loom_strings`, `loom_list_screens`, `loom_read_screen`, `loom_check`, `loom_graph`, and the tools that change a screen or the components and go through their versions. Nothing is rendered there: `loom_write_screen` and `loom_edit_screen` compile the source and check its contract, and report `"renderCheck": "skipped"`. `--out` is macOS only.
 
+## Drive your project
+
+Use LoomDesktop and `python3 -I -B tools/drive/drive.py --mcp /path/to/project` from the Loom checkout. Call `loom_drive` with `{"screen":"main.loom","steps":[{"press":"save"}],"motion":true}` for a mock change report. Use `loom_survey` to check multiple documents and cases. The project server runs in a separate process and only accepts paths inside the chosen project. Read the desktop README for setup.
+
 ## Tools
 
 | Tool | What it does |
